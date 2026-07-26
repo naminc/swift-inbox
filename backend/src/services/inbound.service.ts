@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { simpleParser } from "mailparser";
 import { z } from "zod";
 import prisma from "../configs/prisma";
+import { publishMailboxEvent } from "./inbox-events.service";
 import { assertMaintenanceModeDisabled } from "./settings.service";
 import { ApiError } from "../utils/api-error";
 import { logger } from "../utils/logger";
@@ -192,8 +193,15 @@ export async function receiveCloudflareEmail(
     },
     select: {
       id: true,
-      mailboxId: true
+      mailboxId: true,
+      receivedAt: true
     }
+  });
+
+  publishMailboxEvent(mailbox.address, {
+    type: "message",
+    messageId: message.id,
+    receivedAt: message.receivedAt.toISOString()
   });
 
   const deletedOldMessages = await enforceMailboxMessageLimit(

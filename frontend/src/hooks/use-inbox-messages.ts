@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
+import { useInboxEvents } from "@/hooks/use-inbox-events";
 import { deleteMessage, getMailboxMessages, markMessageRead } from "@/lib/api";
 import { mapInboxMessage } from "@/lib/email-content";
 import { errorMessage } from "@/lib/errors";
@@ -19,11 +20,17 @@ export function useInboxMessages(
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isRefreshPending, setIsRefreshPending] = useState(false);
 
+  const isStreamConnected = useInboxEvents(
+    mailboxAddress,
+    Boolean(mailboxAddress) && !isMailboxExpired,
+  );
+
   const messagesQuery = useQuery({
     queryKey: queryKeys.mailboxMessages(mailboxAddress),
     queryFn: () => getMailboxMessages(mailboxAddress),
     enabled: Boolean(mailboxAddress) && !isMailboxExpired,
-    refetchInterval: mailboxAddress && !isMailboxExpired ? 5000 : false,
+    refetchInterval:
+      mailboxAddress && !isMailboxExpired ? (isStreamConnected ? 30000 : 5000) : false,
     refetchIntervalInBackground: false,
     select: (messages) => messages.map(mapInboxMessage),
   });

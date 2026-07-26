@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getAdminMailboxMessages,
   getMailbox,
+  getMailboxEvents,
   getMailboxMessages,
   getMailboxes,
   patchMailboxRenew,
@@ -30,6 +31,7 @@ router.post("/", createMailboxLimiter, attachOptionalAdmin, postMailbox);
 router.delete("/", requireAdmin, mutationLimiter, removeAllMailboxes);
 router.get("/:address/admin/messages", requireAdmin, getAdminMailboxMessages);
 router.get("/:address/messages", getMailboxMessages);
+router.get("/:address/events", getMailboxEvents);
 router.patch("/:address/renew", mutationLimiter, patchMailboxRenew);
 router.get("/:address", getMailbox);
 router.delete("/:address", mutationLimiter, removeMailbox);

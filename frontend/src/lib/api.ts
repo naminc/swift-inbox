@@ -20,7 +20,7 @@ import type {
 import type { InboxMessage, MessageDetail } from "@/types/message";
 import type { AppSettings, PublicSettings, UpdateSettingsInput } from "@/types/settings";
 
-const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:9000";
+export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:9000";
 const API_TIMEOUT_MS = 20000;
 
 type ApiResponse<T> = {

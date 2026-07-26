@@ -1,6 +1,11 @@
 import { Request, Response } from "express";
 import { STATUS_CODES } from "../constants/status-codes";
 import {
+  subscribeToMailboxEvents,
+  type MailboxEvent
+} from "../services/inbox-events.service";
+import {
+  assertMailboxReadable,
   createMailbox,
   deleteAllMailboxes,
   deleteMailbox,
@@ -116,6 +121,40 @@ export const getMailboxMessages = AsyncHandler(
     const messages = await listMailboxMessages(getAddressParam(req));
 
     return ApiResponse.ok(res, "Mailbox messages fetched", messages);
+  }
+);
+
+const SSE_HEARTBEAT_MS = 30_000;
+
+export const getMailboxEvents = AsyncHandler(
+  async (req: Request, res: Response) => {
+    const mailbox = await getMailboxByAddress(getAddressParam(req));
+
+    assertMailboxReadable(mailbox);
+
+    res.writeHead(STATUS_CODES.OK, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no"
+    });
+
+    res.write("retry: 5000\n\n");
+
+    const sendEvent = (event: MailboxEvent) => {
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    };
+
+    const unsubscribe = subscribeToMailboxEvents(mailbox.address, sendEvent);
+
+    const heartbeat = setInterval(() => {
+      res.write(": heartbeat\n\n");
+    }, SSE_HEARTBEAT_MS);
+
+    req.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
   }
 );
 
