@@ -48,6 +48,7 @@ export function mapInboxMessage(message: InboxMessage): EmailListItem {
     subject: message.subject ?? "(No subject)",
     preview: previewText(body),
     body: body || "No readable body.",
+    htmlBody: message.htmlBody?.trim() || null,
     time: formatRelativeTime(message.receivedAt),
     unread: !message.isRead,
   };

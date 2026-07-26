@@ -1,4 +1,9 @@
 import { Loader2, Mail, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { EmailHtmlView } from "@/components/tempmail/EmailHtmlView";
+import { sanitizeEmailHtml } from "@/lib/email-html";
+import { cn } from "@/lib/utils";
 import type { EmailListItem } from "@/types/message";
 
 interface Props {
@@ -8,7 +13,22 @@ interface Props {
   onDelete?: (id: string) => void;
 }
 
+type ViewMode = "html" | "text";
+
 export function EmailViewer({ email, to, isDeleting = false, onDelete }: Props) {
+  const [viewMode, setViewMode] = useState<ViewMode>("html");
+  const [showImages, setShowImages] = useState(false);
+
+  useEffect(() => {
+    setViewMode("html");
+    setShowImages(false);
+  }, [email?.id]);
+
+  const sanitized = useMemo(
+    () => (email?.htmlBody ? sanitizeEmailHtml(email.htmlBody, showImages) : null),
+    [email?.htmlBody, showImages],
+  );
+
   if (!email) {
     return (
       <div className="flex h-full min-h-[400px] flex-col items-center justify-center rounded-md border border-border bg-card p-8 text-center">
@@ -18,27 +38,51 @@ export function EmailViewer({ email, to, isDeleting = false, onDelete }: Props) 
     );
   }
 
+  const hasHtml = Boolean(sanitized);
+  const isHtmlMode = hasHtml && viewMode === "html";
+
   return (
     <div className="flex h-full min-h-[400px] flex-col rounded-md border border-border bg-card">
       <div className="border-b border-border p-4">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <h2 className="min-w-0 break-words text-base font-semibold">{email.subject}</h2>
-          {onDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(email.id)}
-              disabled={isDeleting}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Delete message"
-              title="Delete message"
-            >
-              {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4" />
-              )}
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {hasHtml && (
+              <div className="inline-flex overflow-hidden rounded-md border border-border text-xs">
+                {(["html", "text"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={cn(
+                      "px-2.5 py-1.5 font-medium uppercase tracking-wide",
+                      viewMode === mode
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(email.id)}
+                disabled={isDeleting}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label="Delete message"
+                title="Delete message"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </button>
+            )}
+          </div>
         </div>
         <dl className="mt-3 grid gap-1 text-xs">
           <div className="flex gap-2">
@@ -58,9 +102,27 @@ export function EmailViewer({ email, to, isDeleting = false, onDelete }: Props) 
           </div>
         </dl>
       </div>
-      <div className="flex-1 overflow-y-auto p-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
-        {email.body}
-      </div>
+      {isHtmlMode && sanitized ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {!showImages && sanitized.blockedImageCount > 0 && (
+            <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+              <span>Remote images are blocked for privacy.</span>
+              <button
+                type="button"
+                onClick={() => setShowImages(true)}
+                className="shrink-0 font-medium text-primary hover:underline"
+              >
+                Show images
+              </button>
+            </div>
+          )}
+          <EmailHtmlView html={sanitized.html} />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {email.body}
+        </div>
+      )}
     </div>
   );
 }

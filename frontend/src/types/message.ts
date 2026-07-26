@@ -27,6 +27,7 @@ export type EmailListItem = {
   subject: string;
   preview: string;
   body: string;
+  htmlBody: string | null;
   time: string;
   unread: boolean;
 };
