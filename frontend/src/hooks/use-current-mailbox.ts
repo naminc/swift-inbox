@@ -40,6 +40,7 @@ export function useCurrentMailbox() {
   const queryClient = useQueryClient();
   const hasBootstrapped = useRef(false);
   const initialStored = useRef(initialAddressParts());
+  const activeMailboxAddressRef = useRef<string | null>(null);
 
   const [username, setUsername] = useState(
     () => initialStored.current?.localPart ?? randomLocalPart(),
@@ -146,8 +147,15 @@ export function useCurrentMailbox() {
     deleteMailboxMutation.isPending;
 
   const clearMailboxView = useCallback(() => {
+    const activeAddress = activeMailboxAddressRef.current;
+    if (activeAddress) {
+      void queryClient.cancelQueries({
+        queryKey: queryKeys.mailboxMessages(activeAddress),
+      });
+    }
+    activeMailboxAddressRef.current = null;
     setMailbox(null);
-  }, []);
+  }, [queryClient]);
 
   const createRandomLocalPart = useCallback(
     () => randomLocalPart(randomLocalPartOptions),
@@ -156,6 +164,13 @@ export function useCurrentMailbox() {
 
   const activateMailbox = useCallback(
     (next: Mailbox) => {
+      const previousAddress = activeMailboxAddressRef.current;
+      if (previousAddress && previousAddress !== next.address) {
+        void queryClient.cancelQueries({
+          queryKey: queryKeys.mailboxMessages(previousAddress),
+        });
+      }
+      activeMailboxAddressRef.current = next.address;
       queryClient.setQueryData(queryKeys.mailbox(next.address), next);
       setMailbox(next);
       setUsername(next.localPart);
@@ -313,6 +328,9 @@ export function useCurrentMailbox() {
       if (!mailbox) return null;
 
       try {
+        await queryClient.cancelQueries({
+          queryKey: queryKeys.mailboxMessages(mailbox.address),
+        });
         const next = await renewMailboxMutation.mutateAsync(mailbox.address);
         activateMailbox(next);
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox(next.address) });
