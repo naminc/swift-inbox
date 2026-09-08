@@ -30,11 +30,31 @@ type InboundResult =
       reason: InboundRejectReason;
     };
 
-const emailSchema = z.email().max(254);
+const mailboxAddressSchema = z
+  .string()
+  .max(254)
+  .refine(value => {
+    const atIndex = value.lastIndexOf("@");
+
+    return (
+      atIndex > 0 &&
+      atIndex < value.length - 1 &&
+      !/\s/.test(value) &&
+      !value.includes("<") &&
+      !value.includes(">")
+    );
+  }, "Invalid email address");
+
+function extractMailboxAddress(value: string) {
+  const trimmed = value.trim();
+  const angleAddress = trimmed.match(/<\s*([^<>]+)\s*>\s*$/);
+
+  return (angleAddress?.[1] ?? trimmed).trim().toLowerCase();
+}
 
 function normalizeEmail(value: string, field: "to" | "from") {
-  const normalized = value.trim().toLowerCase();
-  const result = emailSchema.safeParse(normalized);
+  const normalized = extractMailboxAddress(value);
+  const result = mailboxAddressSchema.safeParse(normalized);
 
   if (!result.success) {
     throw ApiError.validation("Invalid inbound email address", {
@@ -53,13 +73,79 @@ function normalizeNullableText(value: string | null | undefined) {
   return value.trim() || null;
 }
 
-function stripHtml(value: string) {
-  return value
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
+function truncate(value: string | null, maxLength: number) {
+  return value ? value.slice(0, maxLength) : null;
+}
+
+const NAMED_TEXT_ENTITIES: Record<string, string> = {
+  amp: "&",
+  apos: "\u0027",
+  gt: ">",
+  lt: "<",
+  nbsp: " ",
+  quot: "\u0022"
+};
+
+function decodeTextEntities(value: string) {
+  return value.replace(
+    /&(?:#(\d+)|#x([\da-f]+)|(nbsp|amp|lt|gt|quot|apos|#39));/gi,
+    (
+      entity,
+      decimal: string | undefined,
+      hexadecimal: string | undefined,
+      named: string | undefined
+    ) => {
+      if (decimal || hexadecimal) {
+        const codePoint = Number.parseInt(
+          decimal ?? hexadecimal ?? "",
+          decimal ? 10 : 16
+        );
+
+        try {
+          return String.fromCodePoint(codePoint);
+        } catch {
+          return entity;
+        }
+      }
+
+      return NAMED_TEXT_ENTITIES[(named ?? "").toLowerCase()] ?? entity;
+    }
+  );
+}
+
+function normalizePlainText(value: string | null | undefined) {
+  const normalized = normalizeNullableText(value);
+
+  if (!normalized) return null;
+
+  return decodeTextEntities(normalized)
+    .replace(/\u00a0/g, " ")
+    .replace(/[^\S\r\n]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function stripHtml(value: string) {
+  return (
+    normalizePlainText(
+      value
+        .replace(/<style[\s\S]*?<\/style>/gi, "")
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, "\n")
+        .replace(/<br\s*\/?\s*>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+    ) ?? ""
+  );
+}
+
+function parsedSenderAddress(value: string | undefined, fallback: string) {
+  if (!value) return fallback;
+
+  try {
+    return normalizeEmail(value, "from");
+  } catch {
+    return fallback;
+  }
 }
 
 function toPrismaJson(value: unknown) {
@@ -68,7 +154,10 @@ function toPrismaJson(value: unknown) {
   return value as Prisma.InputJsonValue;
 }
 
-async function parseInboundContent(input: CloudflareInboundEmailInput) {
+async function parseInboundContent(
+  input: CloudflareInboundEmailInput,
+  envelopeFrom: string
+) {
   const raw = normalizeNullableText(input.textBody);
   const fallbackHtml = normalizeNullableText(input.htmlBody);
   const fallbackSubject =
@@ -76,6 +165,8 @@ async function parseInboundContent(input: CloudflareInboundEmailInput) {
 
   if (!raw) {
     return {
+      fromAddress: envelopeFrom,
+      fromName: null,
       subject: fallbackSubject,
       textBody: fallbackHtml ? stripHtml(fallbackHtml) : null,
       htmlBody: fallbackHtml
@@ -86,11 +177,17 @@ async function parseInboundContent(input: CloudflareInboundEmailInput) {
     const parsed = await simpleParser(raw);
     const parsedHtml = typeof parsed.html === "string" ? parsed.html : null;
     const htmlBody = normalizeNullableText(parsedHtml) ?? fallbackHtml;
+    const sender = parsed.from?.value[0];
 
     return {
-      subject: normalizeNullableText(parsed.subject) ?? fallbackSubject,
+      fromAddress: parsedSenderAddress(sender?.address, envelopeFrom),
+      fromName: truncate(normalizeNullableText(sender?.name), 191),
+      subject: truncate(
+        normalizeNullableText(parsed.subject) ?? fallbackSubject,
+        500
+      ),
       textBody:
-        normalizeNullableText(parsed.text) ??
+        normalizePlainText(parsed.text) ??
         (htmlBody ? stripHtml(htmlBody) : raw),
       htmlBody
     };
@@ -98,8 +195,12 @@ async function parseInboundContent(input: CloudflareInboundEmailInput) {
     logger.warn(error, "[inbound]: Could not parse raw MIME email");
 
     return {
-      subject: fallbackSubject,
-      textBody: fallbackHtml ? stripHtml(fallbackHtml) : raw,
+      fromAddress: envelopeFrom,
+      fromName: null,
+      subject: truncate(fallbackSubject, 500),
+      textBody: fallbackHtml
+        ? stripHtml(fallbackHtml)
+        : normalizePlainText(raw),
       htmlBody: fallbackHtml
     };
   }
@@ -178,12 +279,13 @@ export async function receiveCloudflareEmail(
     };
   }
 
-  const parsedContent = await parseInboundContent(input);
+  const parsedContent = await parseInboundContent(input, from);
 
   const message = await prisma.message.create({
     data: {
       mailboxId: mailbox.id,
-      fromAddress: from,
+      fromAddress: parsedContent.fromAddress,
+      fromName: parsedContent.fromName,
       subject: parsedContent.subject,
       textBody: parsedContent.textBody,
       htmlBody: parsedContent.htmlBody,

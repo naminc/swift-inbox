@@ -6,6 +6,7 @@ import { ApiError } from "../utils/api-error";
 const messageDetailSelect = {
   id: true,
   fromAddress: true,
+  fromName: true,
   subject: true,
   textBody: true,
   htmlBody: true,

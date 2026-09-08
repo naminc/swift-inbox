@@ -1,6 +1,8 @@
 import { Check, Clock, Copy, Loader2, RefreshCw, RotateCcw, Shuffle, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { copyText } from "@/lib/clipboard";
+
 type ExpiryTone = "active" | "warning" | "expired";
 
 interface Props {
@@ -36,7 +38,7 @@ export function Toolbar({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(email);
+      await copyText(email);
       setCopyState("copied");
     } catch {
       setCopyState("failed");

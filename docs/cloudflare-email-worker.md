@@ -87,21 +87,36 @@ export default {
       },
     };
 
-    const response = await fetchWithTimeout(
-      env.BACKEND_INBOUND_URL,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-inbound-secret": env.INBOUND_WEBHOOK_SECRET,
+    let response;
+
+    try {
+      response = await fetchWithTimeout(
+        env.BACKEND_INBOUND_URL,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-inbound-secret": env.INBOUND_WEBHOOK_SECRET,
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      },
-      BACKEND_TIMEOUT_MS,
-    );
+        BACKEND_TIMEOUT_MS,
+      );
+    } catch (error) {
+      console.log(
+        "Backend inbound request failed",
+        error instanceof Error ? error.message : String(error),
+      );
+      message.setReject("Backend inbound request failed");
+      return;
+    }
 
     if (!response.ok) {
-      message.setReject("Backend rejected inbound email");
+      const body = await response.text().catch(() => "");
+      const reason = `Backend rejected inbound email ${response.status}`;
+
+      console.log(reason, body.slice(0, 500));
+      message.setReject(reason);
     }
   },
 };

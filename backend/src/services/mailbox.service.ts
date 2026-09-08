@@ -111,10 +111,10 @@ async function resolveDomain(domainId?: number) {
   return domain;
 }
 
-function createExpiresAt(expiresInMinutes: number | null) {
+function createExpiresAt(expiresInMinutes: number | null, from = new Date()) {
   if (!expiresInMinutes) return null;
 
-  return new Date(Date.now() + expiresInMinutes * 60 * 1000);
+  return new Date(from.getTime() + expiresInMinutes * 60 * 1000);
 }
 
 export function isMailboxExpired(mailbox: { expiresAt: Date | string | null }) {
@@ -136,12 +136,15 @@ async function createMailboxRecord(
   domain: { id: number; name: string },
   expiresAt: Date | null
 ) {
+  const now = new Date();
+
   return prisma.mailbox.create({
     data: {
       localPart,
       address: `${localPart}@${domain.name}`,
       domainId: domain.id,
-      expiresAt
+      expiresAt,
+      publicVisibleFrom: now
     },
     include: {
       domain: {
@@ -279,15 +282,20 @@ export async function renewMailbox(
   input: RenewMailboxInput = {}
 ) {
   const settings = await assertMaintenanceModeDisabled();
+  const now = new Date();
   const expiresAt = createExpiresAt(
-    input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes
+    input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes,
+    now
   );
-
-  await getMailboxByAddress(address);
+  const mailbox = await getMailboxByAddress(address);
+  const wasExpired = isMailboxExpired(mailbox);
 
   return prisma.mailbox.update({
     where: { address },
-    data: { expiresAt },
+    data: {
+      expiresAt,
+      ...(wasExpired && { publicVisibleFrom: now })
+    },
     include: {
       domain: {
         select: {
@@ -328,11 +336,15 @@ export async function listMailboxMessages(address: string) {
 
   return prisma.message.findMany({
     where: {
-      mailboxId: mailbox.id
+      mailboxId: mailbox.id,
+      receivedAt: {
+        gte: mailbox.publicVisibleFrom
+      }
     },
     select: {
       id: true,
       fromAddress: true,
+      fromName: true,
       subject: true,
       textBody: true,
       htmlBody: true,
@@ -357,6 +369,7 @@ export async function listMailboxMessagesForAdmin(address: string) {
     select: {
       id: true,
       fromAddress: true,
+      fromName: true,
       subject: true,
       textBody: true,
       htmlBody: true,

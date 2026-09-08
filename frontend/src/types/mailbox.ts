@@ -3,6 +3,7 @@ export type Mailbox = {
   address: string;
   localPart: string;
   expiresAt: string | null;
+  publicVisibleFrom: string;
   createdAt: string;
   updatedAt?: string;
   domain: {

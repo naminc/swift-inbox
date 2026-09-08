@@ -11,6 +11,7 @@ export const SITE_DEFAULTS: Pick<
   | "metaKeywords"
   | "metaDescription"
   | "metaAuthor"
+  | "developerUrl"
 > = {
   siteName: "Swift Inbox",
   siteTitle: "Swift Inbox - Free Temporary Email",
@@ -20,4 +21,5 @@ export const SITE_DEFAULTS: Pick<
   metaDescription:
     "Swift Inbox provides fast, private temporary email addresses for signups, verification codes, and short-lived inboxes.",
   metaAuthor: "NAMINC",
+  developerUrl: "https://naminc.dev",
 };

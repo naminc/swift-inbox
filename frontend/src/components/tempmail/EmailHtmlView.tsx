@@ -14,7 +14,7 @@ export function EmailHtmlView({ html }: Props) {
       title="Email content"
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       srcDoc={srcDoc}
-      className="min-h-0 w-full flex-1 border-0 bg-white"
+      className="min-h-[420px] w-full flex-1 border-0 bg-white md:min-h-0"
     />
   );
 }

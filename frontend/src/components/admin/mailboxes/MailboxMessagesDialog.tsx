@@ -61,7 +61,9 @@ export function MailboxMessagesDialog({
                       {message.subject ?? "(No subject)"}
                     </div>
                     <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                      {message.fromAddress}
+                      {message.fromName
+                        ? `${message.fromName} <${message.fromAddress}>`
+                        : message.fromAddress}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

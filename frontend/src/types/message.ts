@@ -1,6 +1,7 @@
 export type InboxMessage = {
   id: number;
   fromAddress: string;
+  fromName: string | null;
   subject: string | null;
   textBody: string | null;
   htmlBody?: string | null;

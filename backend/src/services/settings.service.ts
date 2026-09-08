@@ -10,6 +10,7 @@ export type AppSettings = {
   metaKeywords: string;
   metaDescription: string;
   metaAuthor: string;
+  developerUrl: string;
   supportEmail: string;
   defaultMailboxExpiryMinutes: number;
   maxMailboxMessages: number;
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   metaDescription:
     "Swift Inbox provides fast, private temporary email addresses for signups, verification codes, and short-lived inboxes.",
   metaAuthor: "NAMINC",
+  developerUrl: "https://naminc.dev",
   supportEmail: "support@example.com",
   defaultMailboxExpiryMinutes: 60,
   maxMailboxMessages: 100,
@@ -143,6 +145,7 @@ export async function getPublicSettings() {
     metaKeywords: settings.metaKeywords,
     metaDescription: settings.metaDescription,
     metaAuthor: settings.metaAuthor,
+    developerUrl: settings.developerUrl,
     supportEmail: settings.supportEmail,
     randomLocalPartMinLength: settings.randomLocalPartMinLength,
     randomLocalPartMaxLength: settings.randomLocalPartMaxLength,
