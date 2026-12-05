@@ -1,6 +1,7 @@
 export type InboxMessage = {
   id: number;
   fromAddress: string;
+  fromName: string | null;
   subject: string | null;
   textBody: string | null;
   htmlBody?: string | null;
@@ -27,6 +28,7 @@ export type EmailListItem = {
   subject: string;
   preview: string;
   body: string;
+  htmlBody: string | null;
   time: string;
   unread: boolean;
 };

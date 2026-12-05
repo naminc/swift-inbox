@@ -31,7 +31,7 @@ export function AdminOperationsPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Operations</h1>
           <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">
-            Monitor expired inboxes and run mailbox cleanup manually when needed.
+            Monitor retained messages and inactive addresses, or run cleanup manually.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -95,9 +95,9 @@ export function AdminOperationsPage() {
           </div>
         </div>
         <div className="rounded-md border border-border bg-card p-3">
-          <div className="text-xs text-muted-foreground">Retention days</div>
+          <div className="text-xs text-muted-foreground">Admin message retention days</div>
           <div className="mt-0.5 text-xl font-semibold">
-            {isLoading ? "-" : (stats?.retentionDays ?? 0)}
+            {isLoading ? "-" : (stats?.messageRetentionDays ?? 0)}
           </div>
         </div>
         <div className="rounded-md border border-border bg-card p-3">
@@ -113,6 +113,11 @@ export function AdminOperationsPage() {
           </div>
         </div>
       </div>
+
+      <p className="text-xs text-muted-foreground">
+        {stats?.purgeableMessages ?? 0} messages eligible for deletion. Empty expired addresses are
+        removed after {stats?.inactiveMailboxRetentionDays ?? 0} days without activity.
+      </p>
 
       <div className="rounded-md border border-border bg-card p-3">
         {isLoading ? (

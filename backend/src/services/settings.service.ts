@@ -10,12 +10,14 @@ export type AppSettings = {
   metaKeywords: string;
   metaDescription: string;
   metaAuthor: string;
+  developerUrl: string;
   supportEmail: string;
   defaultMailboxExpiryMinutes: number;
   maxMailboxMessages: number;
   randomLocalPartMinLength: number;
   randomLocalPartMaxLength: number;
-  expiredMailboxRetentionDays: number;
+  adminMessageRetentionDays: number;
+  inactiveMailboxRetentionDays: number;
   allowPublicMailboxCreation: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -32,12 +34,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   metaDescription:
     "Swift Inbox provides fast, private temporary email addresses for signups, verification codes, and short-lived inboxes.",
   metaAuthor: "NAMINC",
+  developerUrl: "https://naminc.dev",
   supportEmail: "support@example.com",
   defaultMailboxExpiryMinutes: 60,
   maxMailboxMessages: 100,
   randomLocalPartMinLength: 6,
   randomLocalPartMaxLength: 10,
-  expiredMailboxRetentionDays: 7,
+  adminMessageRetentionDays: 30,
+  inactiveMailboxRetentionDays: 90,
   allowPublicMailboxCreation: true,
   maintenanceMode: false,
   maintenanceMessage:
@@ -143,7 +147,9 @@ export async function getPublicSettings() {
     metaKeywords: settings.metaKeywords,
     metaDescription: settings.metaDescription,
     metaAuthor: settings.metaAuthor,
+    developerUrl: settings.developerUrl,
     supportEmail: settings.supportEmail,
+    adminMessageRetentionDays: settings.adminMessageRetentionDays,
     randomLocalPartMinLength: settings.randomLocalPartMinLength,
     randomLocalPartMaxLength: settings.randomLocalPartMaxLength,
     maintenanceMode: settings.maintenanceMode,
@@ -171,6 +177,15 @@ export async function updateSettings(input: Partial<AppSettings>) {
   ) {
     throw ApiError.badRequest(
       "Random local part min length must be less than or equal to max length"
+    );
+  }
+
+  if (
+    nextSettings.inactiveMailboxRetentionDays <
+    nextSettings.adminMessageRetentionDays
+  ) {
+    throw ApiError.badRequest(
+      "Inactive mailbox retention must be at least admin message retention"
     );
   }
 

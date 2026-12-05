@@ -5,6 +5,17 @@ export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const domainPattern = /^(?!-)(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
 export const localPartPattern = /^[a-z0-9._-]+$/;
 
+function isHttpUrl(value: string) {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const CONTACT_MESSAGE_MIN_LENGTH = 10;
 
 export function validateSettingsForm(form: AppSettings): string | null {
@@ -64,6 +75,14 @@ export function validateSettingsForm(form: AppSettings): string | null {
     return "Meta author must be 80 characters or fewer";
   }
 
+  if (form.developerUrl.length > 2048) {
+    return "Developer URL must be 2048 characters or fewer";
+  }
+
+  if (!isHttpUrl(form.developerUrl)) {
+    return "Developer URL must be a valid HTTP or HTTPS URL";
+  }
+
   if (!emailPattern.test(form.supportEmail)) {
     return "Support email must be valid";
   }
@@ -89,11 +108,19 @@ export function validateSettingsForm(form: AppSettings): string | null {
   }
 
   if (
-    !Number.isInteger(form.expiredMailboxRetentionDays) ||
-    form.expiredMailboxRetentionDays < 1 ||
-    form.expiredMailboxRetentionDays > 365
+    !Number.isInteger(form.adminMessageRetentionDays) ||
+    form.adminMessageRetentionDays < 1 ||
+    form.adminMessageRetentionDays > 365
   ) {
-    return "Expired mailbox retention days must be an integer between 1 and 365";
+    return "Admin message retention days must be an integer between 1 and 365";
+  }
+
+  if (
+    !Number.isInteger(form.inactiveMailboxRetentionDays) ||
+    form.inactiveMailboxRetentionDays < form.adminMessageRetentionDays ||
+    form.inactiveMailboxRetentionDays > 365
+  ) {
+    return "Inactive mailbox retention must be between admin message retention and 365 days";
   }
 
   if (!form.maintenanceMessage) {

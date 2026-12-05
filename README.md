@@ -5,6 +5,8 @@ Swift Inbox is a fullstack temporary (disposable) email application. Visitors ca
 ## Features
 
 - Temporary email inboxes with configurable expiry and one-click renew
+- Sanitized HTML email rendering in a sandboxed iframe (DOMPurify, remote images blocked until the reader opts in, HTML/Text toggle)
+- Realtime inbox updates over Server-Sent Events with polling as a fallback
 - Custom domains managed from the admin dashboard
 - Cloudflare inbound email worker that forwards mail to the backend
 - Admin dashboard (domains, mailboxes, abuse reports, settings, operations)

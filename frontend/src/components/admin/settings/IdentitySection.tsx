@@ -71,6 +71,25 @@ export function IdentitySection({ settings, setSettings }: SettingsSectionProps)
             Shown in the footer as &quot;Developed by&quot;. {settings.metaAuthor.trim().length}/80
           </p>
         </div>
+
+        <div className="grid gap-2 md:col-span-2">
+          <Label htmlFor="developer-url">Developer URL</Label>
+          <Input
+            id="developer-url"
+            type="url"
+            value={settings.developerUrl}
+            maxLength={2048}
+            placeholder="https://naminc.dev"
+            className="h-8 text-sm"
+            onChange={(event) =>
+              setSettings((prev) => ({ ...prev, developerUrl: event.target.value }))
+            }
+          />
+          <p className="text-xs text-muted-foreground">
+            Makes the developer name in the public footer clickable. Leave blank to disable the
+            link.
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-2">

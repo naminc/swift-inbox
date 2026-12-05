@@ -8,6 +8,7 @@ export function Footer() {
 
   const siteName = publicSettings?.siteName || SITE_DEFAULTS.siteName;
   const metaAuthor = publicSettings?.metaAuthor ?? SITE_DEFAULTS.metaAuthor;
+  const developerUrl = publicSettings?.developerUrl ?? SITE_DEFAULTS.developerUrl;
 
   return (
     <footer className="mt-10 border-t border-border">
@@ -21,7 +22,21 @@ export function Footer() {
               <span aria-hidden="true" className="text-rose-500">
                 &hearts;
               </span>
-              <span>Developed by {metaAuthor}</span>
+              <span>
+                Developed by{" "}
+                {developerUrl ? (
+                  <a
+                    href={developerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium hover:text-foreground hover:underline"
+                  >
+                    {metaAuthor}
+                  </a>
+                ) : (
+                  metaAuthor
+                )}
+              </span>
             </>
           )}
         </div>

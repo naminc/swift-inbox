@@ -9,6 +9,7 @@
     "db:migrate": "prisma migrate deploy",
     "start": "cross-env NODE_ENV=production node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
     "lint:check": "eslint .",
     "lint:fix": "eslint . --fix",
     "format:check": "npx prettier . --check",

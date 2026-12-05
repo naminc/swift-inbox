@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+function isHttpUrl(value: string) {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const updateSettingsSchema = z
   .object({
     siteName: z.string().trim().min(1).max(80).optional(),
@@ -9,6 +20,12 @@ export const updateSettingsSchema = z
     metaKeywords: z.string().trim().min(1).max(300).optional(),
     metaDescription: z.string().trim().min(1).max(300).optional(),
     metaAuthor: z.string().trim().min(1).max(80).optional(),
+    developerUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(isHttpUrl, "Developer URL must be a valid HTTP or HTTPS URL")
+      .optional(),
     supportEmail: z.email().optional(),
     defaultMailboxExpiryMinutes: z.coerce
       .number()
@@ -19,7 +36,13 @@ export const updateSettingsSchema = z
     maxMailboxMessages: z.coerce.number().int().min(1).max(10_000).optional(),
     randomLocalPartMinLength: z.coerce.number().int().min(3).max(32).optional(),
     randomLocalPartMaxLength: z.coerce.number().int().min(3).max(32).optional(),
-    expiredMailboxRetentionDays: z.coerce
+    adminMessageRetentionDays: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional(),
+    inactiveMailboxRetentionDays: z.coerce
       .number()
       .int()
       .min(1)

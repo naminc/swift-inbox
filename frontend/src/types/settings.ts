@@ -6,12 +6,14 @@ export type AppSettings = {
   metaKeywords: string;
   metaDescription: string;
   metaAuthor: string;
+  developerUrl: string;
   supportEmail: string;
   defaultMailboxExpiryMinutes: number;
   maxMailboxMessages: number;
   randomLocalPartMinLength: number;
   randomLocalPartMaxLength: number;
-  expiredMailboxRetentionDays: number;
+  adminMessageRetentionDays: number;
+  inactiveMailboxRetentionDays: number;
   allowPublicMailboxCreation: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -27,7 +29,9 @@ export type PublicSettings = Pick<
   | "metaKeywords"
   | "metaDescription"
   | "metaAuthor"
+  | "developerUrl"
   | "supportEmail"
+  | "adminMessageRetentionDays"
   | "randomLocalPartMinLength"
   | "randomLocalPartMaxLength"
   | "maintenanceMode"

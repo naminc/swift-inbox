@@ -25,15 +25,23 @@ export function Home() {
 
   const mb = useCurrentMailbox();
 
-  const inbox = useInboxMessages(mb.mailboxAddress, mb.isMailboxExpired, mb.setError);
+  const inbox = useInboxMessages(
+    mb.mailboxAddress,
+    mb.mailboxToken,
+    mb.isMailboxExpired,
+    mb.mailbox?.publicVisibleFrom ?? null,
+  );
+  const visibleError = mb.error ?? inbox.error;
 
   const isBusy = mb.isBusy || inbox.isRefreshPending;
 
   const handleRefresh = useCallback(() => {
     if (inbox.isRefreshPending || mb.isMaintenanceMode) return;
 
+    inbox.clearError();
+
     if (mb.isMailboxExpired) {
-      mb.setError("This mailbox has expired. Renew it to continue receiving mail.");
+      mb.setError("This viewing session has expired. Use Get Email or Renew to view new mail.");
       return;
     }
 
@@ -69,9 +77,9 @@ export function Home() {
       />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-10">
-        {mb.error && (
+        {visibleError && (
           <StatusMessage tone="error" className="mb-4">
-            {mb.error}
+            {visibleError}
           </StatusMessage>
         )}
 

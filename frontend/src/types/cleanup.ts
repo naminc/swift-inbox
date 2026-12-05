@@ -1,7 +1,9 @@
 export type CleanupStats = {
   expiredMailboxes: number;
   purgeableMailboxes: number;
-  retentionDays: number;
+  purgeableMessages: number;
+  messageRetentionDays: number;
+  inactiveMailboxRetentionDays: number;
   totalMailboxes: number;
   totalMessages: number;
   nextRunHint: string | null;
@@ -9,6 +11,8 @@ export type CleanupStats = {
 
 export type CleanupResult = {
   deletedMailboxes: number;
-  retentionDays: number;
+  deletedMessages: number;
+  messageRetentionDays: number;
+  inactiveMailboxRetentionDays: number;
   ranAt: string;
 };

@@ -4,6 +4,7 @@ import prisma from "../configs/prisma";
 import { assertMaintenanceModeDisabled, getSettings } from "./settings.service";
 import { ApiError } from "../utils/api-error";
 import { buildMeta } from "../utils/pagination";
+import { createMailboxCapability } from "./mailbox-access.service";
 
 type CreateMailboxInput = {
   localPart?: string;
@@ -111,10 +112,10 @@ async function resolveDomain(domainId?: number) {
   return domain;
 }
 
-function createExpiresAt(expiresInMinutes: number | null) {
+function createExpiresAt(expiresInMinutes: number | null, from = new Date()) {
   if (!expiresInMinutes) return null;
 
-  return new Date(Date.now() + expiresInMinutes * 60 * 1000);
+  return new Date(from.getTime() + expiresInMinutes * 60 * 1000);
 }
 
 export function isMailboxExpired(mailbox: { expiresAt: Date | string | null }) {
@@ -136,12 +137,17 @@ async function createMailboxRecord(
   domain: { id: number; name: string },
   expiresAt: Date | null
 ) {
-  return prisma.mailbox.create({
+  const now = new Date();
+  const { token, tokenHash } = createMailboxCapability();
+
+  const mailbox = await prisma.mailbox.create({
     data: {
       localPart,
       address: `${localPart}@${domain.name}`,
       domainId: domain.id,
-      expiresAt
+      expiresAt,
+      publicVisibleFrom: now,
+      access: { create: { tokenHash } }
     },
     include: {
       domain: {
@@ -152,6 +158,8 @@ async function createMailboxRecord(
       }
     }
   });
+
+  return { ...mailbox, accessToken: token };
 }
 
 export async function createMailbox(
@@ -279,28 +287,46 @@ export async function renewMailbox(
   input: RenewMailboxInput = {}
 ) {
   const settings = await assertMaintenanceModeDisabled();
-  const expiresAt = createExpiresAt(
-    input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes
-  );
+  return prisma.$transaction(async tx => {
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM Mailbox WHERE address = ${address} FOR UPDATE
+    `;
+    if (!locked.length) throw ApiError.notFound("Mailbox not found");
 
-  await getMailboxByAddress(address);
+    const mailbox = await tx.mailbox.findUniqueOrThrow({
+      where: { address },
+      select: { expiresAt: true }
+    });
+    const now = new Date();
+    const wasExpired = Boolean(mailbox.expiresAt && mailbox.expiresAt <= now);
 
-  return prisma.mailbox.update({
-    where: { address },
-    data: { expiresAt },
-    include: {
-      domain: {
-        select: {
-          id: true,
-          name: true
+    return tx.mailbox.update({
+      where: { address },
+      data: {
+        expiresAt: createExpiresAt(
+          input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes,
+          now
+        ),
+        ...(wasExpired && { publicVisibleFrom: now })
+      },
+      include: {
+        domain: {
+          select: {
+            id: true,
+            name: true
+          }
         }
       }
-    }
+    });
   });
 }
 
 export async function deleteMailbox(address: string) {
   await assertMaintenanceModeDisabled();
+  await deleteMailboxForAdmin(address);
+}
+
+export async function deleteMailboxForAdmin(address: string) {
   await getMailboxByAddress(address);
 
   await prisma.mailbox.delete({
@@ -328,11 +354,15 @@ export async function listMailboxMessages(address: string) {
 
   return prisma.message.findMany({
     where: {
-      mailboxId: mailbox.id
+      mailboxId: mailbox.id,
+      receivedAt: {
+        gte: mailbox.publicVisibleFrom
+      }
     },
     select: {
       id: true,
       fromAddress: true,
+      fromName: true,
       subject: true,
       textBody: true,
       htmlBody: true,
@@ -357,6 +387,7 @@ export async function listMailboxMessagesForAdmin(address: string) {
     select: {
       id: true,
       fromAddress: true,
+      fromName: true,
       subject: true,
       textBody: true,
       htmlBody: true,

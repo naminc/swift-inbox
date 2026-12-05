@@ -1,10 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { deleteMailbox, getAdminMailboxMessages, getDomains, listMailboxes } from "@/lib/api";
+import { deleteAdminMailbox, getAdminMailboxMessages, getDomains, listMailboxes } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
-import type { MailboxListItem, MailboxListResponse } from "@/types/mailbox";
+import type { ListMailboxesParams, MailboxListItem, MailboxListResponse } from "@/types/mailbox";
 
 const PAGE_LIMIT = 10;
 
@@ -22,7 +22,7 @@ export function isMailboxExpired(expiresAt: string | null) {
   return Boolean(expiresAt) && new Date(expiresAt as string).getTime() <= Date.now();
 }
 
-export function useAdminMailboxes(table: { params: Parameters<typeof listMailboxes>[0] }) {
+export function useAdminMailboxes(table: { params: ListMailboxesParams }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [selectedMailbox, setSelectedMailbox] = useState<MailboxListItem | null>(null);
@@ -46,7 +46,7 @@ export function useAdminMailboxes(table: { params: Parameters<typeof listMailbox
   });
 
   const deleteMailboxMutation = useMutation({
-    mutationFn: deleteMailbox,
+    mutationFn: deleteAdminMailbox,
     onSuccess: (_data, address) => {
       queryClient.removeQueries({ queryKey: queryKeys.mailbox(address) });
       queryClient.removeQueries({ queryKey: queryKeys.mailboxMessages(address) });

@@ -1,0 +1,2 @@
+ALTER TABLE `Message`
+    MODIFY `textBody` LONGTEXT NULL;

@@ -87,21 +87,36 @@ export default {
       },
     };
 
-    const response = await fetchWithTimeout(
-      env.BACKEND_INBOUND_URL,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-inbound-secret": env.INBOUND_WEBHOOK_SECRET,
+    let response;
+
+    try {
+      response = await fetchWithTimeout(
+        env.BACKEND_INBOUND_URL,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-inbound-secret": env.INBOUND_WEBHOOK_SECRET,
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      },
-      BACKEND_TIMEOUT_MS,
-    );
+        BACKEND_TIMEOUT_MS,
+      );
+    } catch (error) {
+      console.log(
+        "Backend inbound request failed",
+        error instanceof Error ? error.message : String(error),
+      );
+      message.setReject("Backend inbound request failed");
+      return;
+    }
 
     if (!response.ok) {
-      message.setReject("Backend rejected inbound email");
+      const body = await response.text().catch(() => "");
+      const reason = `Backend rejected inbound email ${response.status}`;
+
+      console.log(reason, body.slice(0, 500));
+      message.setReject(reason);
     }
   },
 };
@@ -111,5 +126,5 @@ export default {
 
 - The Worker sends raw MIME in `textBody`; the backend parses it into clean `subject`, `textBody`, and `htmlBody` before saving.
 - Keep the raw headers in `rawPayload` for debugging delivery issues.
-- The backend intentionally returns `200` with `accepted: false` for missing or expired mailboxes so Cloudflare does not retry those messages.
+- The backend returns `200` with `accepted: false` for addresses never created. A previously created mailbox continues to accept mail after its public viewing session expires; only admins can see mail received during that gap.
 - When admin maintenance mode is enabled, the backend returns `503` for inbound mail and the Worker rejects the message with `Backend rejected inbound email`.

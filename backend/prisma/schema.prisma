@@ -20,27 +20,38 @@ model Domain {
 }
 
 model Mailbox {
-  id        Int       @id @default(autoincrement())
-  address   String    @unique
-  localPart String
-  domainId  Int
-  expiresAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                Int       @id @default(autoincrement())
+  address           String    @unique
+  localPart         String
+  domainId          Int
+  expiresAt         DateTime?
+  publicVisibleFrom DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   domain   Domain    @relation(fields: [domainId], references: [id], onDelete: Cascade)
   messages Message[]
+  access   MailboxAccess?
 
   @@index([domainId])
   @@index([expiresAt])
+  @@index([publicVisibleFrom])
+}
+
+model MailboxAccess {
+  mailboxId Int    @id
+  tokenHash String @db.Char(64)
+
+  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 }
 
 model Message {
   id          Int      @id @default(autoincrement())
   mailboxId   Int
-  fromAddress String
-  subject     String?
-  textBody    String?  @db.Text
+  fromAddress String   @db.VarChar(254)
+  fromName    String?  @db.VarChar(191)
+  subject     String?  @db.VarChar(500)
+  textBody    String?  @db.LongText
   htmlBody    String?  @db.LongText
   rawPayload  Json?
   isRead      Boolean  @default(false)
@@ -49,6 +60,7 @@ model Message {
   mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 
   @@index([mailboxId, receivedAt])
+  @@index([receivedAt, id])
 }
 
 model AbuseReport {
