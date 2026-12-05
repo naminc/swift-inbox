@@ -13,10 +13,10 @@ export function startCleanupWorker(): NodeJS.Timeout | null {
     try {
       const result = await cleanupExpiredMailboxes();
 
-      if (result.deletedMailboxes > 0) {
+      if (result.deletedMailboxes > 0 || result.deletedMessages > 0) {
         logger.info(
           result,
-          "[cleanup]: Expired mailboxes purged after retention"
+          "[cleanup]: Retained messages and inactive mailboxes purged"
         );
       }
     } catch (error) {

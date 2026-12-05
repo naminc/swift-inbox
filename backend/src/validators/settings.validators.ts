@@ -36,7 +36,13 @@ export const updateSettingsSchema = z
     maxMailboxMessages: z.coerce.number().int().min(1).max(10_000).optional(),
     randomLocalPartMinLength: z.coerce.number().int().min(3).max(32).optional(),
     randomLocalPartMaxLength: z.coerce.number().int().min(3).max(32).optional(),
-    expiredMailboxRetentionDays: z.coerce
+    adminMessageRetentionDays: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional(),
+    inactiveMailboxRetentionDays: z.coerce
       .number()
       .int()
       .min(1)

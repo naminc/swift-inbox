@@ -25,7 +25,12 @@ export function Home() {
 
   const mb = useCurrentMailbox();
 
-  const inbox = useInboxMessages(mb.mailboxAddress, mb.isMailboxExpired);
+  const inbox = useInboxMessages(
+    mb.mailboxAddress,
+    mb.mailboxToken,
+    mb.isMailboxExpired,
+    mb.mailbox?.publicVisibleFrom ?? null,
+  );
   const visibleError = mb.error ?? inbox.error;
 
   const isBusy = mb.isBusy || inbox.isRefreshPending;
@@ -36,7 +41,7 @@ export function Home() {
     inbox.clearError();
 
     if (mb.isMailboxExpired) {
-      mb.setError("This mailbox has expired. Renew it to continue receiving mail.");
+      mb.setError("This viewing session has expired. Use Get Email or Renew to view new mail.");
       return;
     }
 

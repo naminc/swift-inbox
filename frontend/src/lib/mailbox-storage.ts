@@ -2,6 +2,7 @@ const CURRENT_MAILBOX_KEY = "swift_inbox_current_mailbox";
 
 export type StoredMailbox = {
   address: string;
+  token: string;
 };
 
 function getStorage() {
@@ -24,13 +25,32 @@ export function getStoredMailbox(): StoredMailbox | null {
 
     const parsed = JSON.parse(raw) as Partial<StoredMailbox>;
 
-    if (!parsed.address || typeof parsed.address !== "string") {
+    if (
+      !parsed.address ||
+      typeof parsed.address !== "string" ||
+      !parsed.token ||
+      typeof parsed.token !== "string" ||
+      !/^[a-f0-9]{64}$/.test(parsed.token)
+    ) {
       return null;
     }
 
-    return { address: parsed.address };
+    return { address: parsed.address, token: parsed.token };
   } catch {
     return null;
+  }
+}
+
+export function hasLegacyStoredMailbox() {
+  const storage = getStorage();
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(CURRENT_MAILBOX_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<StoredMailbox>;
+    return typeof parsed.address === "string" && !parsed.token;
+  } catch {
+    return false;
   }
 }
 

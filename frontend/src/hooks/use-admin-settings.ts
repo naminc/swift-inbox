@@ -21,7 +21,8 @@ export const DEFAULT_SETTINGS_FORM: AppSettings = {
   maxMailboxMessages: 100,
   randomLocalPartMinLength: 6,
   randomLocalPartMaxLength: 10,
-  expiredMailboxRetentionDays: 7,
+  adminMessageRetentionDays: 30,
+  inactiveMailboxRetentionDays: 90,
   allowPublicMailboxCreation: true,
   maintenanceMode: false,
   maintenanceMessage:
@@ -51,7 +52,8 @@ export function normalizeSettingsForm(form: AppSettings): AppSettings {
     maxMailboxMessages: Number(form.maxMailboxMessages),
     randomLocalPartMinLength: Number(form.randomLocalPartMinLength),
     randomLocalPartMaxLength: Number(form.randomLocalPartMaxLength),
-    expiredMailboxRetentionDays: Number(form.expiredMailboxRetentionDays),
+    adminMessageRetentionDays: Number(form.adminMessageRetentionDays),
+    inactiveMailboxRetentionDays: Number(form.inactiveMailboxRetentionDays),
     maintenanceMessage: form.maintenanceMessage.trim(),
     reservedLocalParts: normalizeReservedLocalParts(form.reservedLocalParts),
   };

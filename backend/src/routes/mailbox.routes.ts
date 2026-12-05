@@ -8,6 +8,7 @@ import {
   patchMailboxRenew,
   postMailbox,
   removeAllMailboxes,
+  removeAdminMailbox,
   removeMailbox
 } from "../controllers/mailbox.controller";
 import { attachOptionalAdmin } from "../middlewares/attach-optional-admin";
@@ -30,6 +31,12 @@ router.get(
 router.post("/", createMailboxLimiter, attachOptionalAdmin, postMailbox);
 router.delete("/", requireAdmin, mutationLimiter, removeAllMailboxes);
 router.get("/:address/admin/messages", requireAdmin, getAdminMailboxMessages);
+router.delete(
+  "/:address/admin",
+  requireAdmin,
+  mutationLimiter,
+  removeAdminMailbox
+);
 router.get("/:address/messages", getMailboxMessages);
 router.get("/:address/events", getMailboxEvents);
 router.patch("/:address/renew", mutationLimiter, patchMailboxRenew);

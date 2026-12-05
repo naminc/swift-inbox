@@ -9,7 +9,12 @@ import {
 } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
-import type { AbuseReport, AbuseReportListResponse, AbuseReportStatus } from "@/types/abuse";
+import type {
+  AbuseReport,
+  AbuseReportListResponse,
+  AbuseReportStatus,
+  ListAbuseReportsParams,
+} from "@/types/abuse";
 
 const PAGE_LIMIT = 10;
 
@@ -27,7 +32,7 @@ export function previewMessage(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
-export function useAdminAbuse(table: { params: Parameters<typeof listAbuseReports>[0] }) {
+export function useAdminAbuse(table: { params: ListAbuseReportsParams }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [selectedReportSummary, setSelectedReportSummary] = useState<AbuseReport | null>(null);

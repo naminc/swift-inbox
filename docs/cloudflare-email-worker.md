@@ -126,5 +126,5 @@ export default {
 
 - The Worker sends raw MIME in `textBody`; the backend parses it into clean `subject`, `textBody`, and `htmlBody` before saving.
 - Keep the raw headers in `rawPayload` for debugging delivery issues.
-- The backend intentionally returns `200` with `accepted: false` for missing or expired mailboxes so Cloudflare does not retry those messages.
+- The backend returns `200` with `accepted: false` for addresses never created. A previously created mailbox continues to accept mail after its public viewing session expires; only admins can see mail received during that gap.
 - When admin maintenance mode is enabled, the backend returns `503` for inbound mail and the Worker rejects the message with `Backend rejected inbound email`.

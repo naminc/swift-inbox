@@ -108,11 +108,19 @@ export function validateSettingsForm(form: AppSettings): string | null {
   }
 
   if (
-    !Number.isInteger(form.expiredMailboxRetentionDays) ||
-    form.expiredMailboxRetentionDays < 1 ||
-    form.expiredMailboxRetentionDays > 365
+    !Number.isInteger(form.adminMessageRetentionDays) ||
+    form.adminMessageRetentionDays < 1 ||
+    form.adminMessageRetentionDays > 365
   ) {
-    return "Expired mailbox retention days must be an integer between 1 and 365";
+    return "Admin message retention days must be an integer between 1 and 365";
+  }
+
+  if (
+    !Number.isInteger(form.inactiveMailboxRetentionDays) ||
+    form.inactiveMailboxRetentionDays < form.adminMessageRetentionDays ||
+    form.inactiveMailboxRetentionDays > 365
+  ) {
+    return "Inactive mailbox retention must be between admin message retention and 365 days";
   }
 
   if (!form.maintenanceMessage) {

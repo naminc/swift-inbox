@@ -31,10 +31,18 @@ model Mailbox {
 
   domain   Domain    @relation(fields: [domainId], references: [id], onDelete: Cascade)
   messages Message[]
+  access   MailboxAccess?
 
   @@index([domainId])
   @@index([expiresAt])
   @@index([publicVisibleFrom])
+}
+
+model MailboxAccess {
+  mailboxId Int    @id
+  tokenHash String @db.Char(64)
+
+  mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 }
 
 model Message {
@@ -52,6 +60,7 @@ model Message {
   mailbox Mailbox @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
 
   @@index([mailboxId, receivedAt])
+  @@index([receivedAt, id])
 }
 
 model AbuseReport {

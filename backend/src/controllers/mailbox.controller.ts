@@ -9,7 +9,9 @@ import {
   createMailbox,
   deleteAllMailboxes,
   deleteMailbox,
+  deleteMailboxForAdmin,
   getMailboxByAddress,
+  isMailboxExpired,
   listMailboxes,
   listMailboxMessages,
   listMailboxMessagesForAdmin,
@@ -19,6 +21,7 @@ import { ApiError } from "../utils/api-error";
 import { ApiResponse } from "../utils/api-response";
 import { AsyncHandler } from "../utils/async-handler";
 import { getStringParam } from "../utils/params";
+import { assertMailboxAccess } from "../services/mailbox-access.service";
 import {
   addressSchema,
   createMailboxSchema,
@@ -67,7 +70,9 @@ export const getMailboxes = AsyncHandler(
 );
 
 export const getMailbox = AsyncHandler(async (req: Request, res: Response) => {
-  const mailbox = await getMailboxByAddress(getAddressParam(req));
+  const address = getAddressParam(req);
+  await assertMailboxAccess(address, req.get("X-Mailbox-Token"));
+  const mailbox = await getMailboxByAddress(address);
 
   return ApiResponse.ok(res, "Mailbox fetched", mailbox);
 });
@@ -83,7 +88,9 @@ export const patchMailboxRenew = AsyncHandler(
       );
     }
 
-    const mailbox = await renewMailbox(getAddressParam(req), result.data);
+    const address = getAddressParam(req);
+    await assertMailboxAccess(address, req.get("X-Mailbox-Token"));
+    const mailbox = await renewMailbox(address, result.data);
 
     return ApiResponse.ok(res, "Mailbox renewed", mailbox);
   }
@@ -91,8 +98,17 @@ export const patchMailboxRenew = AsyncHandler(
 
 export const removeMailbox = AsyncHandler(
   async (req: Request, res: Response) => {
-    await deleteMailbox(getAddressParam(req));
+    const address = getAddressParam(req);
+    await assertMailboxAccess(address, req.get("X-Mailbox-Token"));
+    await deleteMailbox(address);
 
+    return ApiResponse.Success(res, "Mailbox deleted", null, STATUS_CODES.OK);
+  }
+);
+
+export const removeAdminMailbox = AsyncHandler(
+  async (req: Request, res: Response) => {
+    await deleteMailboxForAdmin(getAddressParam(req));
     return ApiResponse.Success(res, "Mailbox deleted", null, STATUS_CODES.OK);
   }
 );
@@ -118,7 +134,9 @@ export const removeAllMailboxes = AsyncHandler(
 
 export const getMailboxMessages = AsyncHandler(
   async (req: Request, res: Response) => {
-    const messages = await listMailboxMessages(getAddressParam(req));
+    const address = getAddressParam(req);
+    await assertMailboxAccess(address, req.get("X-Mailbox-Token"));
+    const messages = await listMailboxMessages(address);
 
     return ApiResponse.ok(res, "Mailbox messages fetched", messages);
   }
@@ -128,7 +146,9 @@ const SSE_HEARTBEAT_MS = 30_000;
 
 export const getMailboxEvents = AsyncHandler(
   async (req: Request, res: Response) => {
-    const mailbox = await getMailboxByAddress(getAddressParam(req));
+    const address = getAddressParam(req);
+    await assertMailboxAccess(address, req.get("X-Mailbox-Token"));
+    const mailbox = await getMailboxByAddress(address);
 
     assertMailboxReadable(mailbox);
 
@@ -142,10 +162,11 @@ export const getMailboxEvents = AsyncHandler(
     res.write("retry: 5000\n\n");
 
     const sendEvent = (event: MailboxEvent) => {
-      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      if (!isMailboxExpired(mailbox))
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
     };
 
-    const unsubscribe = subscribeToMailboxEvents(mailbox.address, sendEvent);
+    const unsubscribe = subscribeToMailboxEvents(mailbox.id, sendEvent);
 
     const heartbeat = setInterval(() => {
       res.write(": heartbeat\n\n");

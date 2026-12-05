@@ -129,7 +129,7 @@ export function deleteDomain(id: number) {
 }
 
 export function createMailbox(input: CreateMailboxInput = {}) {
-  return request<Mailbox>("/api/mailboxes", {
+  return request<Mailbox & { accessToken: string }>("/api/mailboxes", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -146,21 +146,33 @@ export function listMailboxes(params: ListMailboxesParams = {}) {
   );
 }
 
-export function getMailbox(address: string) {
-  return request<Mailbox>(`/api/mailboxes/${encodedAddress(address)}`);
+function mailboxHeaders(token: string) {
+  return { "X-Mailbox-Token": token };
 }
 
-export function renewMailbox(address: string, input: RenewMailboxInput = {}) {
+export function getMailbox(address: string, token: string) {
+  return request<Mailbox>(`/api/mailboxes/${encodedAddress(address)}`, {
+    headers: mailboxHeaders(token),
+  });
+}
+
+export function renewMailbox(address: string, token: string, input: RenewMailboxInput = {}) {
   return request<Mailbox>(`/api/mailboxes/${encodedAddress(address)}/renew`, {
     method: "PATCH",
+    headers: mailboxHeaders(token),
     body: JSON.stringify(input),
   });
 }
 
-export function deleteMailbox(address: string) {
+export function deleteMailbox(address: string, token: string) {
   return request<null>(`/api/mailboxes/${encodedAddress(address)}`, {
     method: "DELETE",
+    headers: mailboxHeaders(token),
   });
+}
+
+export function deleteAdminMailbox(address: string) {
+  return request<null>(`/api/mailboxes/${encodedAddress(address)}/admin`, { method: "DELETE" });
 }
 
 export function deleteAllMailboxes(input: DeleteAllMailboxesInput) {
@@ -170,28 +182,34 @@ export function deleteAllMailboxes(input: DeleteAllMailboxesInput) {
   });
 }
 
-export function getMailboxMessages(address: string) {
-  return request<InboxMessage[]>(`/api/mailboxes/${encodedAddress(address)}/messages`);
+export function getMailboxMessages(address: string, token: string) {
+  return request<InboxMessage[]>(`/api/mailboxes/${encodedAddress(address)}/messages`, {
+    headers: mailboxHeaders(token),
+  });
 }
 
 export function getAdminMailboxMessages(address: string) {
   return request<InboxMessage[]>(`/api/mailboxes/${encodedAddress(address)}/admin/messages`);
 }
 
-export function getMessage(id: number, mailboxAddress: string) {
-  return request<MessageDetail>(`/api/messages/${id}${queryString({ mailboxAddress })}`);
+export function getMessage(id: number, mailboxAddress: string, token: string) {
+  return request<MessageDetail>(`/api/messages/${id}${queryString({ mailboxAddress })}`, {
+    headers: mailboxHeaders(token),
+  });
 }
 
-export function markMessageRead(id: number, mailboxAddress: string, isRead = true) {
+export function markMessageRead(id: number, mailboxAddress: string, token: string, isRead = true) {
   return request<MessageDetail>(`/api/messages/${id}/read${queryString({ mailboxAddress })}`, {
     method: "PATCH",
+    headers: mailboxHeaders(token),
     body: JSON.stringify({ isRead }),
   });
 }
 
-export function deleteMessage(id: number, mailboxAddress: string) {
+export function deleteMessage(id: number, mailboxAddress: string, token: string) {
   return request<null>(`/api/messages/${id}${queryString({ mailboxAddress })}`, {
     method: "DELETE",
+    headers: mailboxHeaders(token),
   });
 }
 

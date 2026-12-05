@@ -95,24 +95,44 @@ export function MailboxSection({ settings, setSettings }: SettingsSectionProps) 
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor="expired-retention-days">Expired mailbox retention days</Label>
+          <Label htmlFor="expired-retention-days">Admin message retention days</Label>
           <Input
             id="expired-retention-days"
             type="number"
             min={1}
             max={365}
-            value={settings.expiredMailboxRetentionDays}
+            value={settings.adminMessageRetentionDays}
             className="h-8 text-sm"
             onChange={(event) =>
               setSettings((prev) => ({
                 ...prev,
-                expiredMailboxRetentionDays: Number(event.target.value),
+                adminMessageRetentionDays: Number(event.target.value),
               }))
             }
           />
           <p className="text-xs text-muted-foreground">
-            Expired inboxes are hidden from public users but kept for admin review before permanent
-            cleanup.
+            Messages are retained for admin review for up to this many days, subject to mailbox
+            quota.
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="inactive-mailbox-days">Inactive mailbox retention days</Label>
+          <Input
+            id="inactive-mailbox-days"
+            type="number"
+            min={settings.adminMessageRetentionDays}
+            max={365}
+            value={settings.inactiveMailboxRetentionDays}
+            className="h-8 text-sm"
+            onChange={(event) =>
+              setSettings((prev) => ({
+                ...prev,
+                inactiveMailboxRetentionDays: Number(event.target.value),
+              }))
+            }
+          />
+          <p className="text-xs text-muted-foreground">
+            Expired addresses with no messages are removed after this much inactivity.
           </p>
         </div>
       </div>

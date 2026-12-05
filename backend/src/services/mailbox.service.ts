@@ -4,6 +4,7 @@ import prisma from "../configs/prisma";
 import { assertMaintenanceModeDisabled, getSettings } from "./settings.service";
 import { ApiError } from "../utils/api-error";
 import { buildMeta } from "../utils/pagination";
+import { createMailboxCapability } from "./mailbox-access.service";
 
 type CreateMailboxInput = {
   localPart?: string;
@@ -137,14 +138,16 @@ async function createMailboxRecord(
   expiresAt: Date | null
 ) {
   const now = new Date();
+  const { token, tokenHash } = createMailboxCapability();
 
-  return prisma.mailbox.create({
+  const mailbox = await prisma.mailbox.create({
     data: {
       localPart,
       address: `${localPart}@${domain.name}`,
       domainId: domain.id,
       expiresAt,
-      publicVisibleFrom: now
+      publicVisibleFrom: now,
+      access: { create: { tokenHash } }
     },
     include: {
       domain: {
@@ -155,6 +158,8 @@ async function createMailboxRecord(
       }
     }
   });
+
+  return { ...mailbox, accessToken: token };
 }
 
 export async function createMailbox(
@@ -282,33 +287,46 @@ export async function renewMailbox(
   input: RenewMailboxInput = {}
 ) {
   const settings = await assertMaintenanceModeDisabled();
-  const now = new Date();
-  const expiresAt = createExpiresAt(
-    input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes,
-    now
-  );
-  const mailbox = await getMailboxByAddress(address);
-  const wasExpired = isMailboxExpired(mailbox);
+  return prisma.$transaction(async tx => {
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM Mailbox WHERE address = ${address} FOR UPDATE
+    `;
+    if (!locked.length) throw ApiError.notFound("Mailbox not found");
 
-  return prisma.mailbox.update({
-    where: { address },
-    data: {
-      expiresAt,
-      ...(wasExpired && { publicVisibleFrom: now })
-    },
-    include: {
-      domain: {
-        select: {
-          id: true,
-          name: true
+    const mailbox = await tx.mailbox.findUniqueOrThrow({
+      where: { address },
+      select: { expiresAt: true }
+    });
+    const now = new Date();
+    const wasExpired = Boolean(mailbox.expiresAt && mailbox.expiresAt <= now);
+
+    return tx.mailbox.update({
+      where: { address },
+      data: {
+        expiresAt: createExpiresAt(
+          input.expiresInMinutes ?? settings.defaultMailboxExpiryMinutes,
+          now
+        ),
+        ...(wasExpired && { publicVisibleFrom: now })
+      },
+      include: {
+        domain: {
+          select: {
+            id: true,
+            name: true
+          }
         }
       }
-    }
+    });
   });
 }
 
 export async function deleteMailbox(address: string) {
   await assertMaintenanceModeDisabled();
+  await deleteMailboxForAdmin(address);
+}
+
+export async function deleteMailboxForAdmin(address: string) {
   await getMailboxByAddress(address);
 
   await prisma.mailbox.delete({

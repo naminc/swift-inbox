@@ -4,40 +4,64 @@ import { useEffect, useState } from "react";
 import { API_URL } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-/**
- * Subscribes to the mailbox SSE stream and invalidates the messages query
- * whenever a new email arrives. Returns whether the stream is currently
- * connected so callers can relax their polling fallback.
- */
-export function useInboxEvents(mailboxAddress: string, enabled: boolean) {
+export function useInboxEvents(mailboxAddress: string, token: string | null, enabled: boolean) {
   const queryClient = useQueryClient();
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    if (!mailboxAddress || !enabled) {
-      setIsConnected(false);
-      return;
-    }
+    if (!mailboxAddress || !token || !enabled) return;
 
-    const source = new EventSource(
-      `${API_URL}/api/mailboxes/${encodeURIComponent(mailboxAddress)}/events`,
-    );
+    const controller = new AbortController();
+    let retryTimer: number | undefined;
 
-    source.onopen = () => setIsConnected(true);
+    const connect = async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/api/mailboxes/${encodeURIComponent(mailboxAddress)}/events`,
+          {
+            credentials: "include",
+            headers: { "X-Mailbox-Token": token },
+            signal: controller.signal,
+          },
+        );
+        if (!response.ok || !response.body) return;
 
-    source.onerror = () => setIsConnected(false);
+        setIsConnected(true);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
 
-    source.onmessage = () => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.mailboxMessages(mailboxAddress),
-      });
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          let boundary = buffer.indexOf("\n\n");
+          while (boundary !== -1) {
+            const frame = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            if (frame.split("\n").some((line) => line.startsWith("data:"))) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.mailboxMessages(mailboxAddress),
+              });
+            }
+            boundary = buffer.indexOf("\n\n");
+          }
+        }
+      } catch {
+        // Polling remains active while the stream is disconnected.
+      } finally {
+        setIsConnected(false);
+        if (!controller.signal.aborted) retryTimer = window.setTimeout(() => void connect(), 5000);
+      }
     };
 
+    void connect();
     return () => {
-      source.close();
+      controller.abort();
+      window.clearTimeout(retryTimer);
       setIsConnected(false);
     };
-  }, [enabled, mailboxAddress, queryClient]);
+  }, [enabled, mailboxAddress, queryClient, token]);
 
   return isConnected;
 }

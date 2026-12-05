@@ -6,17 +6,17 @@ export type MailboxEvent = {
 
 type MailboxEventListener = (event: MailboxEvent) => void;
 
-const listenersByAddress = new Map<string, Set<MailboxEventListener>>();
+const listenersByMailboxId = new Map<number, Set<MailboxEventListener>>();
 
 export function subscribeToMailboxEvents(
-  address: string,
+  mailboxId: number,
   listener: MailboxEventListener
 ) {
-  let listeners = listenersByAddress.get(address);
+  let listeners = listenersByMailboxId.get(mailboxId);
 
   if (!listeners) {
     listeners = new Set();
-    listenersByAddress.set(address, listeners);
+    listenersByMailboxId.set(mailboxId, listeners);
   }
 
   listeners.add(listener);
@@ -25,13 +25,13 @@ export function subscribeToMailboxEvents(
     listeners.delete(listener);
 
     if (listeners.size === 0) {
-      listenersByAddress.delete(address);
+      listenersByMailboxId.delete(mailboxId);
     }
   };
 }
 
-export function publishMailboxEvent(address: string, event: MailboxEvent) {
-  const listeners = listenersByAddress.get(address);
+export function publishMailboxEvent(mailboxId: number, event: MailboxEvent) {
+  const listeners = listenersByMailboxId.get(mailboxId);
 
   if (!listeners) return;
 

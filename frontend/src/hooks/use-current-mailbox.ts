@@ -18,7 +18,12 @@ import {
   parseMailboxAddress,
   randomLocalPart,
 } from "@/lib/mailbox-address";
-import { clearStoredMailbox, getStoredMailbox, setStoredMailbox } from "@/lib/mailbox-storage";
+import {
+  clearStoredMailbox,
+  getStoredMailbox,
+  hasLegacyStoredMailbox,
+  setStoredMailbox,
+} from "@/lib/mailbox-storage";
 import { queryKeys } from "@/lib/query-keys";
 import type { PublicDomain } from "@/types/domain";
 import type { Mailbox } from "@/types/mailbox";
@@ -47,6 +52,7 @@ export function useCurrentMailbox() {
   );
   const [domain, setDomain] = useState(() => initialStored.current?.domain ?? "");
   const [mailbox, setMailbox] = useState<Mailbox | null>(null);
+  const [mailboxToken, setMailboxToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isCreatePending, setIsCreatePending] = useState(false);
   const [isRandomPending, setIsRandomPending] = useState(false);
@@ -69,19 +75,22 @@ export function useCurrentMailbox() {
   });
 
   const getMailboxMutation = useMutation({
-    mutationFn: getMailbox,
+    mutationFn: ({ address, token }: { address: string; token: string }) =>
+      getMailbox(address, token),
     onSuccess: (next) => {
       queryClient.setQueryData(queryKeys.mailbox(next.address), next);
     },
   });
 
   const renewMailboxMutation = useMutation({
-    mutationFn: (address: string) => renewMailbox(address),
+    mutationFn: ({ address, token }: { address: string; token: string }) =>
+      renewMailbox(address, token),
   });
 
   const deleteMailboxMutation = useMutation({
-    mutationFn: deleteMailboxApi,
-    onSuccess: (_data, address) => {
+    mutationFn: ({ address, token }: { address: string; token: string }) =>
+      deleteMailboxApi(address, token),
+    onSuccess: (_data, { address }) => {
       queryClient.removeQueries({ queryKey: queryKeys.mailbox(address) });
       queryClient.removeQueries({ queryKey: queryKeys.mailboxMessages(address) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.adminMailboxesRoot });
@@ -155,6 +164,7 @@ export function useCurrentMailbox() {
     }
     activeMailboxAddressRef.current = null;
     setMailbox(null);
+    setMailboxToken(null);
   }, [queryClient]);
 
   const createRandomLocalPart = useCallback(
@@ -163,7 +173,7 @@ export function useCurrentMailbox() {
   );
 
   const activateMailbox = useCallback(
-    (next: Mailbox) => {
+    (next: Mailbox, token: string) => {
       const previousAddress = activeMailboxAddressRef.current;
       if (previousAddress && previousAddress !== next.address) {
         void queryClient.cancelQueries({
@@ -173,9 +183,10 @@ export function useCurrentMailbox() {
       activeMailboxAddressRef.current = next.address;
       queryClient.setQueryData(queryKeys.mailbox(next.address), next);
       setMailbox(next);
+      setMailboxToken(token);
       setUsername(next.localPart);
       setDomain(next.domain.name);
-      setStoredMailbox({ address: next.address });
+      setStoredMailbox({ address: next.address, token });
     },
     [queryClient],
   );
@@ -193,19 +204,27 @@ export function useCurrentMailbox() {
           ...(normalized && { localPart: normalized }),
           domainId: targetDomain.id,
         });
-        activateMailbox(next);
+        activateMailbox(next, next.accessToken);
       } catch (err) {
         if (err instanceof ApiRequestError && err.statusCode === 409 && normalized) {
           try {
-            const existing = await getMailboxMutation.mutateAsync(
-              `${normalized}@${targetDomain.name}`,
-            );
-            if (hasMailboxExpired(existing)) {
-              activateMailbox(existing);
-              setError("This mailbox has expired. Renew it to continue receiving mail.");
+            const address = `${normalized}@${targetDomain.name}`;
+            const stored = getStoredMailbox();
+            if (!stored || stored.address !== address) {
+              setError(
+                "This address already exists. Only its owner can open it. Choose another address.",
+              );
               return;
             }
-            activateMailbox(existing);
+            const existing = await getMailboxMutation.mutateAsync(stored);
+            if (hasMailboxExpired(existing)) {
+              const renewed = await renewMailboxMutation.mutateAsync(stored);
+              queryClient.removeQueries({ queryKey: queryKeys.mailboxMessages(address) });
+              activateMailbox(renewed, stored.token);
+              return;
+            }
+            activateMailbox(existing, stored.token);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.mailboxMessages(address) });
             return;
           } catch (fallback) {
             setError(errorMessage(fallback, "Could not load existing mailbox"));
@@ -215,7 +234,7 @@ export function useCurrentMailbox() {
         setError(errorMessage(err, "Could not create mailbox"));
       }
     },
-    [activateMailbox, createMailboxMutation, getMailboxMutation],
+    [activateMailbox, createMailboxMutation, getMailboxMutation, queryClient, renewMailboxMutation],
   );
 
   const getRandomTargetDomain = useCallback(
@@ -228,7 +247,7 @@ export function useCurrentMailbox() {
     if (!target) throw new Error("No active domains are available");
     setError(null);
     const next = await createMailboxMutation.mutateAsync({ domainId: target.id });
-    activateMailbox(next);
+    activateMailbox(next, next.accessToken);
     return next;
   }, [activateMailbox, createMailboxMutation, getRandomTargetDomain]);
 
@@ -270,8 +289,8 @@ export function useCurrentMailbox() {
       const stored = getStoredMailbox();
       if (stored) {
         try {
-          const existing = await getMailboxMutation.mutateAsync(stored.address);
-          activateMailbox(existing);
+          const existing = await getMailboxMutation.mutateAsync(stored);
+          activateMailbox(existing, stored.token);
           return;
         } catch (err) {
           if (err instanceof ApiRequestError && err.statusCode === 404) {
@@ -287,10 +306,20 @@ export function useCurrentMailbox() {
           return;
         }
       }
+      const wasLegacy = hasLegacyStoredMailbox();
+      if (wasLegacy) {
+        clearStoredMailbox();
+      }
       const nextLocal = createRandomLocalPart();
       setUsername(nextLocal);
       if (isMaintenanceMode) return;
       await createOrLoadMailbox(nextLocal, defaultDomain);
+      if (wasLegacy) {
+        setError(
+          (current) =>
+            current ?? "The previous inbox had no access key, so a new address was created.",
+        );
+      }
     };
 
     void bootstrap();
@@ -325,14 +354,17 @@ export function useCurrentMailbox() {
 
   const renewCurrentMailbox = useCallback(
     async (fallbackMessage: string) => {
-      if (!mailbox) return null;
+      if (!mailbox || !mailboxToken) return null;
 
       try {
         await queryClient.cancelQueries({
           queryKey: queryKeys.mailboxMessages(mailbox.address),
         });
-        const next = await renewMailboxMutation.mutateAsync(mailbox.address);
-        activateMailbox(next);
+        const next = await renewMailboxMutation.mutateAsync({
+          address: mailbox.address,
+          token: mailboxToken,
+        });
+        activateMailbox(next, mailboxToken);
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox(next.address) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailboxMessages(next.address) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.adminMailboxesRoot });
@@ -349,7 +381,7 @@ export function useCurrentMailbox() {
         return null;
       }
     },
-    [activateMailbox, clearMailboxView, mailbox, queryClient, renewMailboxMutation],
+    [activateMailbox, clearMailboxView, mailbox, mailboxToken, queryClient, renewMailboxMutation],
   );
 
   const handleCreate = useCallback(() => {
@@ -359,17 +391,31 @@ export function useCurrentMailbox() {
     const shouldRenewCurrentMailbox = mailbox && isRequestingCurrentMailbox && isMailboxExpired;
     const action = shouldRenewCurrentMailbox
       ? renewCurrentMailbox("Could not renew this email address")
-      : createOrLoadMailbox(username || createRandomLocalPart(), selectedDomain);
+      : isRequestingCurrentMailbox && mailbox && mailboxToken
+        ? getMailboxMutation
+            .mutateAsync({ address: mailbox.address, token: mailboxToken })
+            .then((next) => {
+              activateMailbox(next, mailboxToken);
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.mailboxMessages(next.address),
+              });
+            })
+            .catch((err) => setError(errorMessage(err, "Could not refresh mailbox")))
+        : createOrLoadMailbox(username || createRandomLocalPart(), selectedDomain);
 
     void Promise.resolve(action).finally(() => setIsCreatePending(false));
   }, [
     createOrLoadMailbox,
     createRandomLocalPart,
+    activateMailbox,
+    getMailboxMutation,
     isMailboxExpired,
     isCreatePending,
     isMaintenanceMode,
     isRequestingCurrentMailbox,
     mailbox,
+    mailboxToken,
+    queryClient,
     renewCurrentMailbox,
     selectedDomain,
     username,
@@ -404,7 +450,8 @@ export function useCurrentMailbox() {
 
     const addr = mailbox.address;
     try {
-      await deleteMailboxMutation.mutateAsync(addr);
+      if (!mailboxToken) throw new Error("Mailbox access key is missing");
+      await deleteMailboxMutation.mutateAsync({ address: addr, token: mailboxToken });
       clearStoredMailbox();
       clearMailboxView();
     } catch (err) {
@@ -422,7 +469,14 @@ export function useCurrentMailbox() {
     } finally {
       setIsDeletePending(false);
     }
-  }, [clearMailboxView, createRandomMailbox, deleteMailboxMutation, isMaintenanceMode, mailbox]);
+  }, [
+    clearMailboxView,
+    createRandomMailbox,
+    deleteMailboxMutation,
+    isMaintenanceMode,
+    mailbox,
+    mailboxToken,
+  ]);
 
   const handleRenew = useCallback(async () => {
     if (!mailbox || renewMailboxMutation.isPending || isMaintenanceMode) return;
@@ -432,6 +486,7 @@ export function useCurrentMailbox() {
 
   return {
     mailbox,
+    mailboxToken,
     mailboxAddress,
     username,
     domain,

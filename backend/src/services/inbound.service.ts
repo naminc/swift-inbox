@@ -16,7 +16,7 @@ export type CloudflareInboundEmailInput = {
   rawPayload?: unknown;
 };
 
-type InboundRejectReason = "mailbox_not_found" | "mailbox_expired";
+type InboundRejectReason = "mailbox_not_found";
 
 type InboundResult =
   | {
@@ -206,39 +206,6 @@ async function parseInboundContent(
   }
 }
 
-const PRUNE_BUFFER = 5;
-
-async function enforceMailboxMessageLimit(
-  mailboxId: number,
-  maxMessages: number
-) {
-  const total = await prisma.message.count({
-    where: { mailboxId }
-  });
-
-  if (total <= maxMessages) return 0;
-
-  const overflow = total - maxMessages + PRUNE_BUFFER;
-  const oldMessages = await prisma.message.findMany({
-    where: { mailboxId },
-    orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
-    take: overflow,
-    select: { id: true }
-  });
-
-  if (oldMessages.length === 0) return 0;
-
-  const result = await prisma.message.deleteMany({
-    where: {
-      id: {
-        in: oldMessages.map(message => message.id)
-      }
-    }
-  });
-
-  return result.count;
-}
-
 export async function receiveCloudflareEmail(
   input: CloudflareInboundEmailInput
 ): Promise<InboundResult> {
@@ -267,49 +234,72 @@ export async function receiveCloudflareEmail(
     };
   }
 
-  if (mailbox.expiresAt && mailbox.expiresAt <= new Date()) {
-    logger.info(
-      { mailboxId: mailbox.id, reason: "mailbox_expired" },
-      "[inbound]: Email ignored"
-    );
-
-    return {
-      accepted: false,
-      reason: "mailbox_expired"
-    };
-  }
-
   const parsedContent = await parseInboundContent(input, from);
+  const result = await prisma.$transaction(async tx => {
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM Mailbox WHERE id = ${mailbox.id} FOR UPDATE
+    `;
+    if (locked.length === 0) return null;
 
-  const message = await prisma.message.create({
-    data: {
-      mailboxId: mailbox.id,
-      fromAddress: parsedContent.fromAddress,
-      fromName: parsedContent.fromName,
-      subject: parsedContent.subject,
-      textBody: parsedContent.textBody,
-      htmlBody: parsedContent.htmlBody,
-      ...(input.rawPayload !== undefined && {
-        rawPayload: toPrismaJson(input.rawPayload)
-      })
-    },
-    select: {
-      id: true,
-      mailboxId: true,
-      receivedAt: true
-    }
+    const currentMailbox = await tx.mailbox.findUniqueOrThrow({
+      where: { id: mailbox.id },
+      select: { address: true, expiresAt: true, publicVisibleFrom: true }
+    });
+    const message = await tx.message.create({
+      data: {
+        mailboxId: mailbox.id,
+        fromAddress: parsedContent.fromAddress,
+        fromName: parsedContent.fromName,
+        subject: parsedContent.subject,
+        textBody: parsedContent.textBody,
+        htmlBody: parsedContent.htmlBody,
+        ...(input.rawPayload !== undefined && {
+          rawPayload: toPrismaJson(input.rawPayload)
+        })
+      },
+      select: { id: true, mailboxId: true, receivedAt: true }
+    });
+
+    const total = await tx.message.count({ where: { mailboxId: mailbox.id } });
+    const overflow = Math.max(0, total - settings.maxMailboxMessages);
+    const oldMessages = overflow
+      ? await tx.message.findMany({
+          where: { mailboxId: mailbox.id },
+          orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+          take: overflow,
+          select: { id: true }
+        })
+      : [];
+    const deletedOldMessages = oldMessages.length
+      ? (
+          await tx.message.deleteMany({
+            where: { id: { in: oldMessages.map(old => old.id) } }
+          })
+        ).count
+      : 0;
+
+    await tx.mailbox.update({
+      where: { id: mailbox.id },
+      data: { updatedAt: message.receivedAt }
+    });
+
+    return { message, deletedOldMessages, currentMailbox };
   });
 
-  publishMailboxEvent(mailbox.address, {
-    type: "message",
-    messageId: message.id,
-    receivedAt: message.receivedAt.toISOString()
-  });
+  if (!result) return { accepted: false, reason: "mailbox_not_found" };
+  const { message, deletedOldMessages, currentMailbox } = result;
 
-  const deletedOldMessages = await enforceMailboxMessageLimit(
-    mailbox.id,
-    settings.maxMailboxMessages
-  );
+  if (
+    (!currentMailbox.expiresAt ||
+      currentMailbox.expiresAt > message.receivedAt) &&
+    message.receivedAt >= currentMailbox.publicVisibleFrom
+  ) {
+    publishMailboxEvent(message.mailboxId, {
+      type: "message",
+      messageId: message.id,
+      receivedAt: message.receivedAt.toISOString()
+    });
+  }
 
   if (deletedOldMessages > 0) {
     logger.info(

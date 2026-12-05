@@ -17,6 +17,7 @@ const messageDetailSelect = {
       id: true,
       address: true,
       expiresAt: true,
+      publicVisibleFrom: true,
       domain: {
         select: {
           id: true,
@@ -43,6 +44,10 @@ export async function getMessageById(id: number, mailboxAddress: string) {
   }
 
   assertMailboxReadable(message.mailbox);
+
+  if (message.receivedAt < message.mailbox.publicVisibleFrom) {
+    throw ApiError.notFound("Message not found");
+  }
 
   return message;
 }

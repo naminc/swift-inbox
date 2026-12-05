@@ -16,7 +16,8 @@ export type AppSettings = {
   maxMailboxMessages: number;
   randomLocalPartMinLength: number;
   randomLocalPartMaxLength: number;
-  expiredMailboxRetentionDays: number;
+  adminMessageRetentionDays: number;
+  inactiveMailboxRetentionDays: number;
   allowPublicMailboxCreation: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -39,7 +40,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxMailboxMessages: 100,
   randomLocalPartMinLength: 6,
   randomLocalPartMaxLength: 10,
-  expiredMailboxRetentionDays: 7,
+  adminMessageRetentionDays: 30,
+  inactiveMailboxRetentionDays: 90,
   allowPublicMailboxCreation: true,
   maintenanceMode: false,
   maintenanceMessage:
@@ -147,6 +149,7 @@ export async function getPublicSettings() {
     metaAuthor: settings.metaAuthor,
     developerUrl: settings.developerUrl,
     supportEmail: settings.supportEmail,
+    adminMessageRetentionDays: settings.adminMessageRetentionDays,
     randomLocalPartMinLength: settings.randomLocalPartMinLength,
     randomLocalPartMaxLength: settings.randomLocalPartMaxLength,
     maintenanceMode: settings.maintenanceMode,
@@ -174,6 +177,15 @@ export async function updateSettings(input: Partial<AppSettings>) {
   ) {
     throw ApiError.badRequest(
       "Random local part min length must be less than or equal to max length"
+    );
+  }
+
+  if (
+    nextSettings.inactiveMailboxRetentionDays <
+    nextSettings.adminMessageRetentionDays
+  ) {
+    throw ApiError.badRequest(
+      "Inactive mailbox retention must be at least admin message retention"
     );
   }
 
