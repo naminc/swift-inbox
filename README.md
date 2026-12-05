@@ -1,25 +1,36 @@
 # Swift Inbox
 
-Swift Inbox is a fullstack temporary (disposable) email application. Visitors can generate short-lived inbox addresses, receive incoming mail through a Cloudflare Email Routing Worker, and read messages in a clean web UI. An admin dashboard lets operators manage domains, mailboxes, abuse/contact reports, application settings, and cleanup operations.
+**A self-hosted temporary email service with real inbound delivery and an admin console.**
+
+[![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5%20%2F%206-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![MySQL](https://img.shields.io/badge/MySQL-8%2B-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![Cloudflare](https://img.shields.io/badge/Cloudflare-Email%20Routing-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/email-routing/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-007EC6)](LICENSE)
+
+[Live site](https://swiftboxies.com/) | [Deployment guide](docs/deploy.md) | [Email Worker setup](docs/cloudflare-email-worker.md) | [Mailbox lifecycle](docs/mailbox-lifecycle.md)
+
+Visitors create an address, receive mail through Cloudflare Email Routing, and read messages in a responsive inbox. Operators manage domains, reports, settings, and retention from the admin dashboard. A mailbox access token protects public inbox actions; the admin console uses a separate session.
 
 ## Features
 
-- Temporary email inboxes with configurable expiry and one-click renew
-- Sanitized HTML email rendering in a sandboxed iframe (DOMPurify, remote images blocked until the reader opts in, HTML/Text toggle)
-- Realtime inbox updates over Server-Sent Events with polling as a fallback
-- Custom domains managed from the admin dashboard
-- Cloudflare inbound email worker that forwards mail to the backend
-- Admin dashboard (domains, mailboxes, abuse reports, settings, operations)
-- Mailbox expiry with a soft-expire retention window (expired inboxes are hidden from the public but kept for admin review before permanent cleanup)
-- Cleanup operations (scheduled background worker + manual purge)
-- Maintenance mode to pause public write actions
-- Contact / abuse report submissions
-- Settings-managed site metadata (site name, title, hero text, SEO metadata)
+- Configurable inbox viewing sessions, one-click renew, and browser restore
+- Capability-token access for public inbox, message, and mailbox actions
+- HTML/Text viewer with sanitized HTML in a sandboxed iframe and opt-in remote images
+- Server-Sent Events for new mail, with polling fallback
+- Custom domains and Cloudflare Email Routing inbound delivery
+- Admin console for domains, mailboxes, reports, settings, and cleanup
+- Separate message retention and inactive-mailbox cleanup policies
+- Maintenance mode, contact/abuse reports, and configurable site metadata
 
 ## Tech Stack
 
-- **Frontend:** React 19, Vite, TypeScript, React Router DOM, TanStack Query, Tailwind CSS
-- **Backend:** Node.js, Express 5, TypeScript, Prisma ORM, Zod, Pino
+- **Frontend:** React 19, Vite 8, TypeScript, React Router, TanStack Query, Tailwind CSS
+- **Backend:** Node.js, Express 5, TypeScript, Prisma 6, Zod, Pino
 - **Database:** MySQL
 - **Inbound email:** Cloudflare Email Routing + Email Worker
 
@@ -37,9 +48,31 @@ swift-inbox/
 
 There is no root `package.json`. Each app is managed independently, so commands are run either from inside `backend/` and `frontend/`, or from the repo root using `npm --prefix backend ...` and `npm --prefix frontend ...`.
 
+## Quick Start
+
+1. Create a MySQL database and configure `backend/.env` from `backend/.env.example`.
+2. Configure `frontend/.env` from `frontend/.env.example` with `VITE_API_URL=http://localhost:9000`.
+3. Install dependencies, apply migrations, and seed initial settings:
+
+   ```powershell
+   npm --prefix backend ci
+   npm --prefix frontend ci
+   npm --prefix backend run db:migrate
+   npm --prefix backend run db:seed
+   ```
+
+4. Start the API and frontend in separate terminals:
+
+   ```powershell
+   npm --prefix backend run dev
+   npm --prefix frontend run dev
+   ```
+
+Open `http://localhost:5173`, sign in at `/admin/login`, and replace the seeded `example.com` domain before testing inbound mail. Do not point a local cleanup worker at a production database.
+
 ## Requirements
 
-- **Node.js** (a current LTS release is recommended)
+- **Node.js 22.12+** recommended (Vite 8 also supports Node.js 20.19+)
 - **npm**
 - **MySQL** server (a database must exist before running migrations)
 - **Cloudflare account + domain** with Email Routing (only required for real inbound email)
@@ -232,7 +265,7 @@ Full details and the Worker source are in `docs/cloudflare-email-worker.md`. Hig
    - `INBOUND_WEBHOOK_SECRET` (must match the backend `INBOUND_WEBHOOK_SECRET`)
 4. Create a routing rule (for example a catch-all) that sends incoming email to the Worker.
 5. Make sure the backend endpoint `/api/inbound/cloudflare` is publicly reachable over HTTPS.
-6. Test by sending an email to an active, non-expired mailbox address.
+6. Test by sending an email to an address that was created in Swift Inbox.
 
 The Worker forwards mail to the backend inbound endpoint. Set:
 
@@ -254,6 +287,8 @@ https://your-tunnel.trycloudflare.com/api/inbound/cloudflare
 
 The Worker sends raw MIME to the backend, which parses it into a clean `subject`, `textBody`, and `htmlBody` before saving. Raw HTML is never rendered directly in the UI.
 
+An expired viewing session does not stop inbound delivery. Mail received while the session is expired remains available to admins, but opening a new public session does not reveal those older messages. See [Mailbox lifecycle](docs/mailbox-lifecycle.md) for the access and retention rules.
+
 ## Common Commands
 
 Run from the repository root using `npm --prefix`:
@@ -264,6 +299,7 @@ npm --prefix backend run dev
 npm --prefix backend run build
 npm --prefix backend run start
 npm --prefix backend run typecheck
+npm --prefix backend test
 npm --prefix backend run lint:check
 npm --prefix backend run db:migrate
 npm --prefix backend run db:seed
@@ -357,7 +393,7 @@ Check:
 - Worker variables `BACKEND_INBOUND_URL` and `INBOUND_WEBHOOK_SECRET` are set
 - The backend `/api/inbound/cloudflare` endpoint is publicly reachable
 - `INBOUND_WEBHOOK_SECRET` matches between the Worker and the backend
-- The target mailbox exists and is not expired
+- The target mailbox was created in Swift Inbox and has not been deleted by the owner or cleanup
 - Maintenance mode is off
 
 ### Admin login fails
@@ -375,7 +411,9 @@ Check:
 - Rotate `AUTH_SECRET` and `INBOUND_WEBHOOK_SECRET` periodically and if leaked.
 - Do not expose admin credentials.
 - Raw HTML emails are not rendered directly.
-- Expired public mailboxes do not expose their messages to public users.
+- Public mailbox actions require a capability token. The browser stores it in localStorage; the backend stores only its hash. Treat a browser profile with an active inbox as sensitive.
+- Expired viewing sessions do not expose old messages to public users after renewal. Admins retain messages for up to the configured retention period, subject to the per-mailbox message cap.
+- Legacy mailboxes created before capability tokens cannot be reclaimed by address alone. Read the [migration notes](docs/mailbox-lifecycle.md) before upgrading a live deployment.
 - Use HTTPS in production.
 
 ## Verification Checklist
@@ -388,3 +426,7 @@ Check:
 - [ ] Public mailbox can be created
 - [ ] Cloudflare inbound email is received
 - [ ] Cleanup operation works
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Ngo Dinh Nam.
