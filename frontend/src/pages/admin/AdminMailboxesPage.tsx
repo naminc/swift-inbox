@@ -184,6 +184,7 @@ export function AdminMailboxesPage() {
       />
 
       <MailboxMessagesDialog
+        key={selectedMailbox?.id ?? "closed"}
         mailbox={selectedMailbox}
         messages={messages}
         error={messagesError}
